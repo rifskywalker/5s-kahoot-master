@@ -100,7 +100,7 @@ test('Vercel API authenticates host, hashes tokens, and persists through actual 
     await handler({method,headers:{},body},response);return result;
   };
   try{
-    assert.equal((await request({},'GET')).status,405);
+    assert.equal((await request({},'DELETE')).status,405);
     const input={action:'create',password:'wrong',title:'API integration',duration:20,count:1};
     assert.equal((await request(input)).status,401);
     const created=await request({...input,password:'test-host-password'});
@@ -113,6 +113,13 @@ test('Vercel API authenticates host, hashes tokens, and persists through actual 
     const forged=await request({action:'end',code:host.code,token:joined.data.token});assert.equal(forged.status,401);
     const end=await request({action:'end',code:host.code,token:host.token});assert.equal(end.data.status,'finished');assert.equal(end.data.players[0].correct,1);
     assert.equal(end.headers['Cache-Control'],'no-store');
+    const health=await request({},'GET');assert.equal(health.status,200);assert.equal(health.data.ready,true);assert.equal(health.data.checks.database,true);
+    assert.equal(JSON.stringify(health.data).includes('test-only-key'),false);
+    assert.equal(JSON.stringify(health.data).includes('test-host-password'),false);
+    delete process.env.HOST_PASSWORD;
+    const missing=await request({},'GET');assert.equal(missing.data.ready,false);assert.deepEqual(missing.data.missing,['HOST_PASSWORD']);
+    assert.equal(missing.data.checks.database,true);
+    const rejected=await request({action:'state',code:host.code,token:host.token});assert.equal(rejected.status,503);assert.match(rejected.data.error,/HOST_PASSWORD/);
   }finally{
     globalThis.fetch=previous.fetch;
     for(const [key,value] of Object.entries({SUPABASE_URL:previous.url,SUPABASE_SERVICE_ROLE_KEY:previous.key,HOST_PASSWORD:previous.password})){

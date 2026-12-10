@@ -43,7 +43,7 @@ npm.cmd run dev
 
 1. สร้าง project ใน [Supabase](https://supabase.com/dashboard) เลือก region ใกล้ผู้เล่น เช่น Singapore หากมีให้เลือก
 2. เปิด **SQL Editor** แล้วรันไฟล์ [supabase/schema.sql](supabase/schema.sql) ทั้งไฟล์ สร้างตาราง ฟังก์ชันเกม และกำหนดสิทธิ์ การรันซ้ำไม่ลบข้อมูลเดิม
-3. ในหน้า Connect / Project Settings → API Keys คัดลอก Project URL, publishable key (หรือ legacy `anon` key) และ **legacy `service_role` key** สำหรับเซิร์ฟเวอร์เท่านั้น
+3. ในหน้า Connect / Project Settings → API Keys คัดลอก Project URL, publishable key (หรือ legacy `anon` key) และ `service_role` หรือ secret key สำหรับเซิร์ฟเวอร์เท่านั้น
 4. ตรวจว่าบริการ Realtime เปิดใช้งาน และอนุญาต public channels ระบบใช้ Broadcast ผ่าน `realtime.send()` ไม่ต้องเปิด Postgres Changes ให้ตารางเกม
 5. ตั้งค่า 5 ตัวแปรใน `.env.local`:
 
@@ -52,7 +52,7 @@ npm.cmd run dev
 | `VITE_SUPABASE_URL` | Project URL เช่น `https://xxxx.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | Publishable key หรือ legacy anon key |
 | `SUPABASE_URL` | Project URL เดียวกัน |
-| `SUPABASE_SERVICE_ROLE_KEY` | Legacy service_role key เก็บฝั่งเซิร์ฟเวอร์เท่านั้น |
+| `SUPABASE_SERVICE_ROLE_KEY` | Legacy service_role key เก็บฝั่งเซิร์ฟเวอร์เท่านั้น หรือใช้ `SUPABASE_SECRET_KEY` สำหรับ secret key แบบใหม่ |
 | `HOST_PASSWORD` | รหัสผ่านยาวที่ตั้งเอง สำหรับผู้จัดสร้างห้อง |
 
 อย่าใส่ `VITE_` นำหน้า service role key หรือรหัสผู้จัด และอย่า commit `.env.local` เข้า Git เมื่อแก้ env ต้องรีสตาร์ต dev server
@@ -71,6 +71,19 @@ npm.cmd run dev
 อีกวิธีคือใช้ Vercel CLI จากโฟลเดอร์นี้: `npx vercel` แล้วตั้ง env ใน Dashboard ก่อนนำขึ้น production ด้วย `npx vercel --prod`
 
 มี `vercel.json` เตรียม build, API และไฟล์คำถามที่เซิร์ฟเวอร์ต้องใช้ให้แล้ว ไม่ต้องรัน WebSocket server บน Vercel: มือถือเชื่อม Supabase Realtime โดยตรง ส่วน API ใช้ Vercel Functions
+
+### ใช้ค่าที่ Vercel Supabase integration สร้างไว้แล้ว
+
+ระบบรองรับชื่อเดิมของ Vercel integration โดยไม่ต้องเปลี่ยนชื่อหรือลบตัวแปร:
+
+- URL: `VITE_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` หรือ `SUPABASE_URL`
+- คีย์สาธารณะ: `VITE_SUPABASE_ANON_KEY`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_PUBLISHABLE_KEY` หรือ `SUPABASE_ANON_KEY`
+- คีย์เซิร์ฟเวอร์: `SUPABASE_SERVICE_ROLE_KEY` หรือ `SUPABASE_SECRET_KEY`
+- รหัสผู้จัด: ต้องตั้ง `HOST_PASSWORD` เองบน Vercel ไม่มีค่าเริ่มต้นและไม่ฝังรหัสไว้ในซอร์ส
+
+ค่าชื่อมาตรฐานอยู่ก่อนในลำดับข้างต้น ถ้ามีหลายค่าให้ตรวจว่าเป็น Supabase project เดียวกัน Build จะส่งเฉพาะ URL และคีย์สาธารณะให้หน้าเว็บ ไม่ส่ง secret/service_role key หรือรหัสผู้จัด และคีย์แบบใหม่ `sb_secret_...` ใช้ `apikey` แทนการนำไปใส่ Bearer JWT
+
+หลัง deploy กด **ตรวจการเชื่อมต่อ Supabase** ใต้ฟอร์มเข้าเกม/สร้างห้อง หรือเปิด `/api/game` เพื่อตรวจว่าตั้งค่าครบและเรียกฟังก์ชันเกมในฐานข้อมูลได้จริง หน้าตรวจแสดงเฉพาะสถานะและชื่อตัวแปรที่ขาด ไม่แสดงค่า และไม่สร้าง/แก้ไขห้องเกม
 
 เงื่อนไขแพ็กเกจและโควตาอาจเปลี่ยนได้ ตรวจ [Vercel Hobby](https://vercel.com/docs/plans/hobby) และ [Supabase Realtime limits](https://supabase.com/docs/guides/realtime/limits) ก่อนใช้งานจริง กิจกรรมภายในแผนกควรตรวจเงื่อนไข Hobby กับผู้ให้บริการตามลักษณะการใช้งาน
 

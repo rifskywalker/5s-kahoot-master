@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { getServerConfig,databaseHeaders } from '../config.mjs';
 
 const questions = JSON.parse(readFileSync(fileURLToPath(new URL('../data/questions.json', import.meta.url)), 'utf8'));
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -41,17 +42,42 @@ export function makeQuestions(count, randomize) {
 
 export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
-  if (req.method !== 'POST') { res.setHeader('Allow','POST'); return res.status(405).json({error:'ใช้ POST เท่านั้น'}); }
+  const {url,key,password}=getServerConfig(process.env);
+  if(req.method==='GET'){
+    const checks={url:Boolean(url),serverKey:Boolean(key),hostPassword:Boolean(password),database:false};
+    let message='';
+    if(url&&key){
+      try{
+        const response=await fetch(`${url.replace(/\/$/,'')}/rest/v1/rpc/quiz_engine`,{
+          method:'POST',headers:databaseHeaders(key),
+          body:JSON.stringify({p_action:'state',p_code:'000000',p_hash:'diagnostic-no-player',p_data:{}}),
+          signal:AbortSignal.timeout(8000),
+        });
+        const result=await response.json();
+        checks.database=!response.ok&&(result.message||'').includes('ROOM_NOT_FOUND');
+        if(!checks.database)message=response.status===401||response.status===403?'ตรวจ URL และ service_role / secret key ว่าเป็นของโปรเจกต์เดียวกัน':'ตรวจว่ารัน supabase/schema.sql ทั้งไฟล์ใน Supabase SQL Editor แล้ว';
+      }catch{message='ติดต่อ Supabase ไม่สำเร็จ ตรวจ Project URL และสถานะโปรเจกต์';}
+    }
+    const missing=[];
+    if(!url)missing.push('SUPABASE_URL หรือ NEXT_PUBLIC_SUPABASE_URL');
+    if(!key)missing.push('SUPABASE_SERVICE_ROLE_KEY หรือ SUPABASE_SECRET_KEY');
+    if(!password)missing.push('HOST_PASSWORD');
+    const ready=Object.values(checks).every(Boolean);
+    return res.status(200).json({ready,checks,missing,message:missing.length?`ยังขาด ${missing.join(', ')} — เพิ่มใน Vercel Settings → Environment Variables แล้ว Redeploy`:ready?'เชื่อมต่อฐานข้อมูลเกมได้แล้ว และตั้งค่ารหัสผู้จัดแล้ว':message});
+  }
+  if (req.method !== 'POST') { res.setHeader('Allow','GET, POST'); return res.status(405).json({error:'ใช้ GET หรือ POST เท่านั้น'}); }
   // Browser cross-origin POSTs are not allowed; no permissive CORS headers.
   if (req.headers['sec-fetch-site'] === 'cross-site') return res.status(403).json({error:'ไม่อนุญาตคำขอจากเว็บไซต์อื่น'});
-  const url=process.env.SUPABASE_URL;
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key || !process.env.HOST_PASSWORD) return res.status(503).json({error:'ยังไม่ได้ตั้งค่า Supabase และ HOST_PASSWORD กรุณาดูคู่มือ README'});
+  const missing=[];
+  if(!url)missing.push('SUPABASE_URL หรือ NEXT_PUBLIC_SUPABASE_URL');
+  if(!key)missing.push('SUPABASE_SERVICE_ROLE_KEY หรือ SUPABASE_SECRET_KEY');
+  if(!password)missing.push('HOST_PASSWORD');
+  if(missing.length)return res.status(503).json({error:`ยังขาด ${missing.join(', ')} — เพิ่มใน Vercel Environment Variables แล้ว Redeploy`});
   try {
     const b=validate(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
     let token=b.token, code=b.code, data={};
     if (b.action==='create') {
-      if (typeof b.password!=='string' || !timingSafeEqual(Buffer.from(hash(b.password)),Buffer.from(hash(process.env.HOST_PASSWORD)))) {
+      if (typeof b.password!=='string' || !timingSafeEqual(Buffer.from(hash(b.password)),Buffer.from(hash(password)))) {
         return res.status(401).json({error:'รหัสผ่านผู้จัดไม่ถูกต้อง'});
       }
       token=newToken(); code=String(randomInt(100000,1000000));
@@ -62,7 +88,7 @@ export default async function handler(req,res) {
     let response, result;
     for (let attempt=0; attempt<5; attempt++) {
       response=await fetch(`${url.replace(/\/$/,'')}/rest/v1/rpc/quiz_engine`,{
-        method:'POST',headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json'},
+        method:'POST',headers:databaseHeaders(key),
         body:JSON.stringify({p_action:b.action,p_code:code,p_hash:hash(token),p_data:data}),
         signal:AbortSignal.timeout(20000),
       });
