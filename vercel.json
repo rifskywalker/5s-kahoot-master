@@ -2,7 +2,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/game.js": { "includeFiles": "data/questions.json", "maxDuration": 30 }
+    "api/game.js": { "includeFiles": "data/questions.json", "maxDuration": 30 },
+    "api/scores.js": { "includeFiles": "data/v21-questions.json", "maxDuration": 30 }
   },
   "headers": [
     { "source": "/(.*)", "headers": [
